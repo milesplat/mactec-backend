@@ -25,6 +25,12 @@ export const createPost = async (req, res) => {
         )
       : [];
 
+    if (!text && media.length === 0) {
+          return res.status(400).json({
+          message: "Post cannot be empty"
+        });
+    }  
+
     //create post
     const newPost = await Post.create({
       user: userId,
@@ -114,7 +120,9 @@ export const toggleLike = async (req, res) => {
     // Check if user already liked post
     const likesArray = post.likes || [];
 
-    const alreadyLiked = likesArray.includes(userId);
+    const alreadyLiked = post.likes.some(
+      (id) => id.toString() === userId
+    );
 
     // Unlike
     if (alreadyLiked) {
@@ -134,7 +142,7 @@ export const toggleLike = async (req, res) => {
         
         recipient: post.user,
 
-        sender: loggedInUserId,
+        sender: userId,
 
         type: "like",
 
@@ -171,8 +179,8 @@ export const getUserPosts = async (req, res) => {
   try {
     const { userId } = req.params;
     const userPosts = await Post.find({user: userId})
-    .sort({ createdAt: -1 }).
-    populate("User", "name profilePicture role");
+    .sort({ createdAt: -1 })
+    .populate("user", "name profilePicture role");
 
     res.status(200).json({
       message: "Post fetched successfully",

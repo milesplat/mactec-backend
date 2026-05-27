@@ -1,13 +1,30 @@
-import app from "./src/app.js";
 import dotenv from "dotenv";
-import connectDB from "./src/config/db.js";
 
 dotenv.config();
 
-connectDB();
+import connectDB
+from "./src/config/db.js";
 
-const PORT = process.env.PORT || 5000;
+const startServer = async () => {
 
-app.listen(PORT, () => {
-    console.log(`Mactec server running on port ${PORT}`)
-})
+  const appModule =
+    await import("./src/app.js");
+
+  const app =
+    appModule.default;
+
+  connectDB();
+
+  const PORT =
+    process.env.PORT || 5000;
+
+  app.listen(PORT, () => {
+
+    console.log(
+      `Mactec server running on port ${PORT}`
+    );
+
+  });
+};
+
+startServer();

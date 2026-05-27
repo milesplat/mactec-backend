@@ -11,7 +11,6 @@ import upload from "../middleware/upload.middleware.js";
 
 const router = express.Router();
 
-router.post("/", protectRoute, createPost);
 router.get("/", optionalAuth, getPosts);
 router.put("/:postId/like", protectRoute, toggleLike);
 router.get("/user/:userId", getUserPosts);

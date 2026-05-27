@@ -12,14 +12,14 @@ const storage = new CloudinaryStorage({
     params: async (req, file) => {
         let resourceType = "image";
 
-        if(file.mimetype.startswith("video")){
+        if(file.mimetype.startsWith("video")){
             resourceType = "video";
         }
 
         return {
             folder: "mactec",
 
-            resourceType: resourceType,
+            resource_type: resourceType,
 
             allowed_formats: [
                 "jpg",
