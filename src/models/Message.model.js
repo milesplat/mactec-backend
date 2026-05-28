@@ -23,7 +23,13 @@ const messageSchema = new mongoose.Schema({
     isSeen:{
         type: Boolean,
         default: false
-    }
+    },
+
+    conversation: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "Conversation",
+    },
+    
 }, {timestamps: true});
 
 const Message = mongoose.model("Message", messageSchema);

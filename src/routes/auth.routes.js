@@ -1,11 +1,16 @@
 import express from "express";
-import { getMyProfile, 
+import { changeEmail, 
+         changePassword, 
+         forgotPassword, 
+         getMyProfile, 
          getUserProfile, 
          loginUser, 
          registerUser, 
+         resetPassword, 
          searchUsers, 
          toggleFollow, 
-         updateProfile} from "../controllers/auth.controller.js";
+         updateProfile,
+         updateProfileName} from "../controllers/auth.controller.js";
 import { protectRoute } from "../middleware/auth.middleware.js";
 
 const router = express.Router();
@@ -17,5 +22,11 @@ router.put("/update-profile", protectRoute, updateProfile);
 router.put("/follow/:userId", protectRoute, toggleFollow);
 router.get("/profile/:userId", getUserProfile);
 router.get("/search", searchUsers);
+router.put("/change-password", protectRoute, changePassword);
+router.put("/change-email", protectRoute, changeEmail);
+router.put("/change-name", protectRoute, updateProfileName);
+
+router.post("/forgot-password", forgotPassword);
+router.post("/reset-password", resetPassword);
 
 export default router;

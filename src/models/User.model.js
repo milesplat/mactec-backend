@@ -19,7 +19,8 @@ const userSchema = new mongoose.Schema({
 
     role:{
         type: String,
-        enum: ["user", "business", "admin"],
+        enum: ["user", "business", "moderator", "admin"],
+        default: "user",
     },
 
     profilePicture:{
@@ -65,9 +66,23 @@ const userSchema = new mongoose.Schema({
             }
         ],
         default: []
-    }
-
+    },
+    resetToken: String,
     
+    resetTokenExpire: Date,
+
+    isBanned: {
+        type: Boolean,
+        default: false,
+    },
+
+    banExpiresAt: {
+        type: Date,
+    },
+
+    banReason: {
+        type: String
+    },
 }, { timestamps: true })
 
 const User = mongoose.model("User", userSchema);

@@ -9,7 +9,6 @@ const postSchema = new mongoose.Schema({
 
     text:{
         type: String,
-        required: true
     },
 
    media: [
@@ -39,8 +38,8 @@ const postSchema = new mongoose.Schema({
 
     postType:{
         type: String,
-        enum: ["business", "service", "event"],
-        default: "business",
+        enum: ["general", "business", "service", "event", "rental"],
+        default: "general",
     },
 
     likes:{
@@ -56,7 +55,76 @@ const postSchema = new mongoose.Schema({
     commentsCount:{
         type: Number,
         default: 0
-    }
+    },
+
+    rentalDetails: {
+
+        rentalCategory: {
+            type: String,
+        },
+
+        price: {
+            type: Number,
+        },
+
+        durationType: {
+
+            type: String,
+
+            enum: [
+            "hourly",
+            "daily",
+            "weekly",
+            "monthly",
+            "yearly",
+            ],
+
+        },
+
+        availabilityStatus: {
+
+            type: String,
+
+            enum: [
+            "available",
+            "unavailable",
+            ],
+
+            default: "available",
+        },
+
+        contactPhone: {
+            type: String,
+        },
+
+        address: {
+            type: String,
+        },
+ },
+
+ isSponsored: {
+    type: Boolean,
+    default: false,
+ },
+
+ sponsoredLevel: {
+  type: Number,
+  default: 0,
+},
+
+ priorityScore: {
+    type: Number,
+    default: 0,
+ },
+
+ viewsCount: {
+    type: Number,
+    default: 0,
+ },
+
+ sponsoredUntil: {
+   type: Date,
+ },
 }, { timestamps: true });
 
 postSchema.index({ location: 1 });

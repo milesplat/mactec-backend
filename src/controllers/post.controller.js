@@ -4,7 +4,7 @@ import { createNotification } from "../utils/notification.helper.js";
 
 export const createPost = async (req, res) => {
   try {
-    const {text, location, postType} = req.body;
+    const { text, location, postType, rentalDetails } = req.body;
 
     // logged-in user from jwt
     const userId = req.user.id;
@@ -38,6 +38,7 @@ export const createPost = async (req, res) => {
       media,
       location,
       postType,
+      rentalDetails,
     });
 
     res.status(201).json( {message: "Post created successfully", post: newPost } )
@@ -75,7 +76,17 @@ export const getPosts = async (req, res) => {
 
     //fetch post
     const posts = await Post.find(filter)
-    .sort({ createdAt: -1 })
+     .sort({
+
+          isSponsored: -1,
+
+          sponsoredLevel: -1,
+
+          priorityScore: -1,
+
+          createdAt: -1,
+
+     })
     .skip(skip)
     .limit(Number(limit))
     .populate("user", "name email role location");
@@ -257,7 +268,7 @@ export const searchPosts = async (req, res) => {
 
   try {
 
-    const { query, location, page = 1, limit = 10, } = req.query;
+    const { query, location, page = 1, limit = 10, rentalDetails, } = req.query;
 
     const searchFilter = {
 
@@ -270,6 +281,14 @@ export const searchPosts = async (req, res) => {
       },
 
     };
+
+    if (rentalCategory) {
+
+      searchFilter[
+        "rentalDetails.rentalCategory"
+      ] = rentalCategory;
+
+    }
 
     // Optional location filter
     if (location) {
@@ -284,10 +303,19 @@ export const searchPosts = async (req, res) => {
 
     }
 
-    const posts =
-      await Post.find(searchFilter)
+    const posts = await Post.find(searchFilter)
 
-      .sort({ createdAt: -1 })
+      .sort({
+
+        isSponsored: -1,
+
+        sponsoredLevel: -1,
+
+        priorityScore: -1,
+
+        createdAt: -1,
+
+      })
 
       .skip((page - 1) * limit)
 

@@ -4,7 +4,7 @@ export const getNotifications = async (req, res) => {
     try {
         const loggedInUserId = req.user.id;
 
-        const notifications = await Notification.Find({
+        const notifications = await Notification.find({
             recipient: loggedInUserId,
         })
         .sort({ createdAt: -1 })
@@ -14,7 +14,6 @@ export const getNotifications = async (req, res) => {
 
         res.status(200).json({
             message: "Notifications fetched successfully",
-
             notifications,
         })
     } catch (error) {
@@ -45,8 +44,7 @@ export const markNotificationsAsRead = async (req, res) => {
 
     res.status(200).json({
       message: "Notifications marked as read",
-
-      updatedNotifications,
+      result,
     })
   } catch (error) {
     console.error(error);

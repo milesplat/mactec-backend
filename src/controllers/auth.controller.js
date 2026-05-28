@@ -1,6 +1,8 @@
 import User from "../models/User.model.js";
 import jwt from "jsonwebtoken";
 import bcrypt from "bcryptjs";
+import crypto from "crypto";
+import { sendEmail } from "../utils/sendEmail.js";
 
 export const registerUser = async (req, res) => {
     try {
@@ -141,7 +143,7 @@ export const updateProfile = async (req,res) => {
 
      res.status(200).json({
         message: "Profile Updated successfully",
-        user: user("-password")
+        user: userResponse,
      })
    } catch (error) {
       console.error(error);
@@ -312,4 +314,205 @@ export const searchUsers = async (req, res) => {
 
   }
 
+};
+
+export const changePassword = async (req, res) => {
+  try {
+    const userId = req.user.id;
+
+    const { oldPassword, newPassword } = req.body;
+
+    const user = await User.findById(userId);
+
+    if(!user) {
+      return res.status(404).json({
+        message: "User not found",
+      });
+    }
+
+    //check old password
+    const isMatch = await bcrypt.compare( oldPassword, user.password);
+
+    if(!isMatch) {
+      return res.status(400).json({
+        message: "Old password is incorrect"
+      });
+    }
+
+    //hash password
+    const hashedPassword = await bcrypt.hash( newPassword, 10);
+
+    user.password = hashedPassword;
+
+    await user.save();
+
+    res.status(200).json({
+      message: "Password changed successfully",
+    });
+  } catch (error) {
+    console.error(error);
+
+    res.status(500).json({
+      message: "Failed to change password",
+    });
+  }
+};
+
+export const changeEmail = async (req, res) => {
+  try {
+    const userId = req.user.id;
+
+    const { newEmail, password } = req.body;
+
+    const user = await User.findById(userId);
+
+    if (!user) {
+      return res.status(404).json({ message: "User not found", });
+    }
+
+    const isMatch = await bcrypt.compare( password, user.password);
+
+    if(!isMatch) {
+      return res.status(400).json({ message: "Password is incorrect"});
+    };
+
+    user.email = newEmail;
+
+    await user.save();
+
+    res.status(200).json({ message: "Email updated successsfully"});
+  } catch (error) {
+    console.error(error);
+
+    res.status(500).json({
+      message: "Failed to update email",
+    });
+  }
+};
+
+export const updateProfileName = async (req, res) => {
+  try {
+    const userId = req.user.id;
+
+    const { name } = req.body;
+
+    const user = await User.findById(userId);
+
+    if(!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    user.name = name;
+
+    await user.save();
+
+    res.status(200).json({
+      message: "Profile updated successfully",
+      user,
+    })
+  } catch (error) {
+    console.error(error);
+
+    res.status(500).json({
+      message: "Failed to update name",
+    });
+  }
+};
+
+export const forgotPassword = async (req, res) => {
+  try {
+    const { email } = req.body;
+
+    const user = await User.findOne({ email });
+
+    if(!user) {
+      return res.status(404).json({ message: "User not found" })
+    }
+
+    const resetToken = crypto
+      .randomBytes(32)
+      .toString("hex");
+
+    user.resetToken = resetToken;
+    user.resetTokenExpire = Date.now() + 10 * 60 * 1000; //10 min
+
+    await user.save();
+
+    const resetLink = `${process.env.CLIENT_URL}/reset-password/${resetToken}`;
+
+     await sendEmail({
+
+      to: user.email,
+
+      subject: "Reset Your Mactec Password",
+
+      html: `
+
+        <h2>Password Reset</h2>
+
+        <p>
+          Click the link below to reset
+          your password:
+        </p>
+
+        <a href="${resetLink}">
+          Reset Password
+        </a>
+
+        <p>
+          This link expires in 10 minutes.
+        </p>
+
+      `,
+
+  });
+
+    res.status(200).json({
+      message: "Password reset email sent",
+    })
+  } catch (error) {
+    console.error(error);
+
+    res.status(500).json({
+      message: "Forgot password failed",
+    });
+  }
+};
+
+export const resetPassword = async (req, res) => {
+  try {
+    const { token, newPassword } = req.body;
+
+    const user = await User.findOne({
+      resetToken: token,
+      resetTokenExpire: { $gt: Date.now() },
+    });
+
+    if (!user) {
+      return res.status(400).json({
+        message: "Invalid or expired token",
+      });
+    }
+
+    user.password = await bcrypt.hash(
+      newPassword,
+      10
+    );
+
+    user.resetToken = undefined;
+    user.resetTokenExpire = undefined;
+
+    await user.save();
+
+    res.status(200).json({
+      message: "Password reset successful",
+    });
+
+  } catch (error) {
+    console.error(error);
+
+    res.status(500).json({
+      message: "Reset password failed",
+    });
+  }
 };
