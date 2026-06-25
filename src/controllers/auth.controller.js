@@ -30,13 +30,25 @@ export const registerUser = async (req, res) => {
             password: hashedPassword
         });
 
+        const token = jwt.sign(
+            {
+                id: newUser._id,
+                email: newUser.email,
+                role: newUser.role
+            },
+            process.env.JWT_SECRET,
+            { expiresIn: "7d" }
+        );
+
         res.status(201).json({
             message: "User created successfully",
+            token,
             user: {
                  id: newUser._id,
                  name: newUser.name,
                  email: newUser.email,
-                 role: newUser.role
+                 role: newUser.role,
+                 isProfileComplete: newUser.isProfileComplete,
             }
         })
     } catch (error) {
@@ -80,7 +92,8 @@ export const loginUser = async (req, res) => {
                 id: user._id,
                  name: user.name,
                  email: user.email,
-                 role: user.role
+                 role: user.role,
+                 isProfileComplete: user.isProfileComplete,
             }
         });
     } catch (error) {
@@ -514,5 +527,54 @@ export const resetPassword = async (req, res) => {
     res.status(500).json({
       message: "Reset password failed",
     });
+  }
+};
+
+export const completeProfile = async (req, res) => {
+  try {
+
+    const userId = req.user.id;
+
+    const { gender, dateOfBirth, location, profilePicture, } = req.body;
+
+    if (!gender || !dateOfBirth || !location) {
+        return res.status(400).json({
+          message: "Gender, date of birth and location are required",
+      });
+    }
+
+    const user = await User.findById(userId);
+
+    if (!user) {
+      return res.status(404).json({
+        message: "User not found",
+      });
+    };
+
+    user.gender = gender;
+    user.dateOfBirth = dateOfBirth;
+    user.location = location;
+
+    if (profilePicture) {
+      user.profilePicture = profilePicture;
+    }
+
+    user.isProfileComplete = true;
+
+    await user.save();
+
+    res.status(200).json({
+      message: "Profile completed successfully",
+      user,
+    });
+
+  } catch (error) {
+
+    console.error(error);
+
+    res.status(500).json({
+      message: "Failed to complete profile",
+    });
+
   }
 };

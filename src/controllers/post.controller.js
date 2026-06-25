@@ -15,6 +15,8 @@ export const createPost = async (req, res) => {
           (file) => ({
             url: file.path,
 
+            publicId: file.filename,
+
             type:
               file.mimetype.startsWith(
                 "video"
@@ -264,6 +266,45 @@ export const toggleSavePost = async (req, res) => {
   }
 };
 
+export const getSavedPosts = async (req, res) => {
+  try {
+
+    const userId = req.user.id;
+
+    const user = await User.findById(userId)
+      .populate({
+        path: "savedPosts",
+        options: {
+          sort: { createdAt: -1 }
+        },
+        populate: {
+          path: "user",
+          select: "name profilePicture role location"
+        }
+      });
+
+    if (!user) {
+      return res.status(404).json({
+        message: "User not found"
+      });
+    }
+
+    res.status(200).json({
+      message: "Saved posts fetched successfully",
+      posts: user.savedPosts,
+    });
+
+  } catch (error) {
+
+    console.error(error);
+
+    res.status(500).json({
+      message: "Failed to fetch saved posts",
+    });
+
+  }
+};
+
 export const searchPosts = async (req, res) => {
 
   try {
@@ -363,4 +404,149 @@ export const searchPosts = async (req, res) => {
 
   }
 
+};
+
+export const getSinglePost = async (req, res) => {
+  try {
+    const { postId } = req.params;
+
+    const post = await Post.findById(postId)
+      .populate(
+        "user",
+        "name role location profilePicture"
+      );
+
+    if (!post) {
+      return res.status(404).json({
+        message: "Post not found",
+      });
+    }
+
+    res.status(200).json({
+      message: "Post fetched successfully",
+      post,
+    });
+
+  } catch (error) {
+    console.error(error);
+
+    res.status(500).json({
+      message: "Failed to fetch post",
+    });
+  }
+};
+
+export const editPost = async (req, res) => {
+  try {
+    const { postId } = req.params;
+    const { text, location, postType, removedMedia, newMedia } = req.body;
+
+    const post = await Post.findById(postId);
+
+    if (!post) {
+      return res.status(404).json({
+        message: "Post not found",
+      });
+    }
+
+    if (post.user.toString() !== req.user.id) {
+      return res.status(403).json({
+        message: "You are not allowed to edit this post",
+      });
+    }
+
+    if (removedMedia) {
+      const mediaToRemove = Array.isArray(removedMedia)
+        ? removedMedia
+        : [removedMedia];
+
+      post.media = post.media.filter(
+        (media) =>
+          !mediaToRemove.includes(media.publicId)
+      );
+    }
+
+    // update text fields
+    post.text = text || post.text;
+    post.location = location || post.location;
+    post.postType = postType || post.postType;
+console.log("MEDIA BEFORE EDIT:", post.media);
+    let uploadedMedia = [];
+
+if (newMedia) {
+
+  uploadedMedia =
+    typeof newMedia === "string"
+      ? JSON.parse(newMedia)
+      : newMedia;
+
+}
+
+
+console.log("UPLOADED MEDIA:", uploadedMedia);
+     post.media = [
+  ...post.media.filter(
+    (media) =>
+      media.url &&
+      !media.url.startsWith("blob:")
+  ),
+  ...uploadedMedia,
+];
+
+    console.log("FINAL POST MEDIA:", post.media);
+
+    await post.save();
+    const updatedPost = await Post.findById(post._id);
+
+console.log(updatedPost.media);
+
+console.log("Post saved successfully");
+
+    res.status(200).json({
+      message: "Post updated successfully",
+      post,
+    });
+
+  } catch (error) {
+    console.error("EDIT POST ERROR:", error);
+
+    res.status(500).json({
+      message: error.message,
+    });
+  }
+};
+
+export const deletePost = async (req, res) => {
+
+  try {
+
+    const { postId } = req.params;
+
+    const post = await Post.findById(postId);
+
+    if (!post) {
+      return res.status(404).json({
+        message: "Post not found",
+      });
+    }
+
+    await Comment.deleteMany({
+      post: postId,
+    });
+
+    await Post.findByIdAndDelete(postId);
+
+    res.status(200).json({
+      message: "Post deleted successfully",
+    });
+
+  } catch (error) {
+
+    console.error(error);
+
+    res.status(500).json({
+      message: "Failed to delete post",
+    });
+
+  }
 };

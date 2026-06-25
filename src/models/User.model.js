@@ -38,6 +38,21 @@ const userSchema = new mongoose.Schema({
         default: "",
     },
 
+    gender: {
+        type: String,
+        enum: ["male", "female"],
+        default: "",
+    },
+
+    dateOfBirth: {
+        type: Date,
+    },
+
+    isProfileComplete: {
+        type: Boolean,
+        default: false,
+    },
+
     followers:{
         type:[
             {

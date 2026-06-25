@@ -1,6 +1,7 @@
 import express from "express";
 import { changeEmail, 
          changePassword, 
+         completeProfile, 
          forgotPassword, 
          getMyProfile, 
          getUserProfile, 
@@ -18,6 +19,7 @@ const router = express.Router();
 router.post("/register", registerUser);
 router.post("/login", loginUser);
 router.get("/me", protectRoute, getMyProfile);
+router.put( "/complete-profile", protectRoute, completeProfile);
 router.put("/update-profile", protectRoute, updateProfile);
 router.put("/follow/:userId", protectRoute, toggleFollow);
 router.get("/profile/:userId", getUserProfile);

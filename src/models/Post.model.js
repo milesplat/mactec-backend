@@ -18,15 +18,13 @@ const postSchema = new mongoose.Schema({
       type: String,
     },
 
-    type: {
-
+     publicId: {
       type: String,
+    },
 
-      enum: [
-        "image",
-        "video",
-      ],
-
+    type: {
+      type: String,
+      enum: [ "image", "video", ],
       },
     },
 
