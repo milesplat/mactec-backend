@@ -537,11 +537,17 @@ export const completeProfile = async (req, res) => {
 
     const { gender, dateOfBirth, location, profilePicture, } = req.body;
 
-    if (!gender || !dateOfBirth || !location) {
-        return res.status(400).json({
-          message: "Gender, date of birth and location are required",
-      });
-    }
+   if (
+    !gender ||
+    !dateOfBirth ||
+    !location ||
+    !location.countryCode
+   )  {
+    return res.status(400).json({
+        message:
+        "Gender, date of birth and country are required",
+    });
+   }
 
     const user = await User.findById(userId);
 
@@ -553,7 +559,10 @@ export const completeProfile = async (req, res) => {
 
     user.gender = gender;
     user.dateOfBirth = dateOfBirth;
-    user.location = location;
+    user.location = {
+      countryCode: location.countryCode,
+      stateCode: location.stateCode || null,
+      };
 
     if (profilePicture) {
       user.profilePicture = profilePicture;

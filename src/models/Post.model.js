@@ -28,11 +28,19 @@ const postSchema = new mongoose.Schema({
       },
     },
 
-   ],
+    ],
 
     location:{
-        type: String
-    },
+        countryCode:{
+            type:String,
+            required:true
+        },
+
+        stateCode:{
+            type:String,
+            default:null
+        }
+   },
 
     postType:{
         type: String,
@@ -125,7 +133,17 @@ const postSchema = new mongoose.Schema({
  },
 }, { timestamps: true });
 
-postSchema.index({ location: 1 });
+postSchema.index({
+    "location.countryCode": 1,
+    createdAt: -1
+});
+
+
+postSchema.index({
+    "location.countryCode": 1,
+    "location.stateCode": 1,
+    createdAt: -1
+});
 
 postSchema.index({ postType: 1 });
 

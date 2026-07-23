@@ -33,9 +33,16 @@ const userSchema = new mongoose.Schema({
         default: "",
     },
 
-    location:{
-        type: String,
-        default: "",
+    location: {
+        countryCode: {
+            type: String,
+            required: true
+        },
+
+        stateCode: {
+            type: String,
+            default: null,
+        }
     },
 
     gender: {
