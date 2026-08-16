@@ -1,52 +1,227 @@
 import Post from "../models/Post.model.js";
 import User from "../models/User.model.js";
 import { createNotification } from "../utils/notification.helper.js";
+import fs from "fs/promises";
+import cloudinary from "../config/cloudinary.js";
+
+// export const createPost = async (req, res) => {
+//   try {
+//     const { text, location:locationData, postType } = req.body;
+
+//     const location = typeof locationData === "string"
+//     ? JSON.parse(locationData)
+//     : locationData;
+
+//     // logged-in user from jwt
+//     const userId = req.user.id;
+
+//     // Uploaded files
+//     const media = req.files
+//       ? req.files.map(
+//           (file) => ({
+//             url: file.path,
+
+//             publicId: file.filename,
+
+//             type:
+//               file.mimetype.startsWith(
+//                 "video"
+//               )
+//                 ? "video"
+//                 : "image",
+//           })
+//         )
+//       : [];
+
+//     if (!text && media.length === 0) {
+//           return res.status(400).json({
+//           message: "Post cannot be empty"
+//         });
+//     }  
+
+//     //create post
+//     const newPost = await Post.create({
+//       user: userId,
+//       text,
+//       media,
+//       location,
+//       postType,
+//     });
+
+//     const populatedPost = await Post.findById(newPost._id)
+//       .populate(
+//         "user",
+//         "name username profilePicture bio"
+//       );
+
+//     res.status(201).json({
+//         message: "Post created successfully",
+//         post: populatedPost,
+//       });
+//   } catch (error) {
+//      console.error(error);
+//      res.status(500).json({ message: "Failed to create Post" });
+//   }
+// };
 
 export const createPost = async (req, res) => {
   try {
-    const { text, location, postType, rentalDetails } = req.body;
+    const {
+      text,
+      location: locationData,
+      postType,
+      media: mediaData,
+    } = req.body;
 
-    // logged-in user from jwt
+    // Parse location
+    const location =
+      typeof locationData === "string"
+        ? JSON.parse(locationData)
+        : locationData;
+
+    // Logged-in user
     const userId = req.user.id;
 
-    // Uploaded files
-    const media = req.files
-      ? req.files.map(
-          (file) => ({
-            url: file.path,
+    /*
+     * -----------------------------------------
+     * MEDIA
+     * -----------------------------------------
+     *
+     * Direct Cloudinary uploads arrive through
+     * req.body.media.
+     *
+     * The old Multer upload path still remains
+     * supported through req.files.
+     */
 
-            publicId: file.filename,
+    let media = [];
 
-            type:
-              file.mimetype.startsWith(
-                "video"
-              )
-                ? "video"
-                : "image",
-          })
-        )
-      : [];
+    // New direct Cloudinary upload
+    if (mediaData) {
+      media =
+        typeof mediaData === "string"
+          ? JSON.parse(mediaData)
+          : mediaData;
+    }
 
-    if (!text && media.length === 0) {
-          return res.status(400).json({
-          message: "Post cannot be empty"
-        });
-    }  
+    // Fallback for old multipart uploads
+    if (
+      (!media || media.length === 0) &&
+      req.files?.length
+    ) {
+      media = req.files.map((file) => ({
+        url: file.path,
+        publicId: file.filename,
+        type: file.mimetype.startsWith("video/")
+          ? "video"
+          : "image",
+      }));
+    }
 
-    //create post
+    // Make sure media is always an array
+    if (!Array.isArray(media)) {
+      media = [];
+    }
+
+    /*
+     * -----------------------------------------
+     * VALIDATION
+     * -----------------------------------------
+     */
+
+    if (!text?.trim() && media.length === 0) {
+      return res.status(400).json({
+        message: "Post cannot be empty",
+      });
+    }
+
+    if (!location?.countryCode) {
+      return res.status(400).json({
+        message: "Post location is required.",
+      });
+    }
+
+    /*
+     * -----------------------------------------
+     * CREATE POST
+     * -----------------------------------------
+     */
+
     const newPost = await Post.create({
       user: userId,
-      text,
+
+      text:
+        text?.trim() || undefined,
+
       media,
+
       location,
-      postType,
-      rentalDetails,
+
+      postType:
+        postType || "general",
     });
 
-    res.status(201).json( {message: "Post created successfully", post: newPost } )
+    /*
+     * -----------------------------------------
+     * POPULATE USER
+     * -----------------------------------------
+     *
+     * This allows the newly-created post to
+     * immediately appear correctly in the feed.
+     */
+
+    const populatedPost =
+      await Post.findById(newPost._id)
+        .populate(
+          "user",
+          "name username profilePicture bio"
+        )
+        .lean();
+
+    return res.status(201).json({
+      message: "Post created successfully",
+      post: populatedPost,
+    });
+
   } catch (error) {
-     console.error(error);
-     res.status(500).json({ message: "Failed to create Post" });
+
+    console.error(
+      "CREATE POST ERROR:",
+      error
+    );
+
+    return res.status(500).json({
+      message: "Failed to create Post",
+    });
+  }
+};
+
+export const getMediaUploadSignature = async (req, res) => {
+  try {
+    const timestamp = Math.round(Date.now() / 1000);
+    const folder = "mactec";
+
+    const signature = cloudinary.utils.api_sign_request(
+      {
+        timestamp,
+        folder,
+      },
+      process.env.CLOUDINARY_API_SECRET
+    );
+
+    res.json({
+      signature,
+      timestamp,
+      folder,
+      cloudName: process.env.CLOUDINARY_CLOUD_NAME,
+      apiKey: process.env.CLOUDINARY_API_KEY,
+    });
+  } catch (error) {
+    console.error("Cloudinary signature error:", error);
+
+    res.status(500).json({
+      message: "Failed to prepare media upload",
+    });
   }
 };
 

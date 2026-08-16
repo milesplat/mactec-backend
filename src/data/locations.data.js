@@ -12775,6 +12775,10 @@ const locations = [
                 "stateName": "Plateau State"
             },
             {
+                "stateCode": "NG-RI",
+                "stateName": "Rivers State"
+            },
+            {
                 "stateCode": "NG-SO",
                 "stateName": "Sokoto State"
             },

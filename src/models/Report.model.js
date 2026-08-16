@@ -24,6 +24,15 @@ const reportSchema = new mongoose.Schema({
 
     reason: {
         type: String,
+         enum: [
+            "scam_fraud",
+            "misleading",
+            "fake_business",
+            "spam",
+            "inappropriate",
+            "harassment",
+            "other",
+        ],
         required: true,
     },
 
