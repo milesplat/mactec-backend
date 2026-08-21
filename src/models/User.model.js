@@ -34,21 +34,26 @@ const userSchema = new mongoose.Schema({
     },
 
     location: {
+        name: {
+            type: String,
+            default: "",
+        },
+
         countryCode: {
             type: String,
-            required: true
+            default: "",
         },
 
         stateCode: {
             type: String,
             default: null,
-        }
-    },
+        },
+        },
 
     gender: {
         type: String,
         enum: ["male", "female"],
-        default: "",
+        default: null,
     },
 
     dateOfBirth: {

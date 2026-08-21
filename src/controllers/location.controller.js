@@ -200,6 +200,44 @@ class LocationController {
 
     }
 
+    // Get exact location by country and state codes
+async getLocationByCodes(req, res) {
+  try {
+    const { countryCode, stateCode } = req.query;
+
+    if (!countryCode) {
+      return res.status(400).json({
+        success: false,
+        message: "Country code is required",
+      });
+    }
+
+    const location = locationService.getLocationByCodes(
+      countryCode,
+      stateCode || null
+    );
+
+    if (!location) {
+      return res.status(404).json({
+        success: false,
+        message: "Location not found",
+      });
+    }
+
+    res.status(200).json({
+      success: true,
+      data: location,
+    });
+  } catch (error) {
+    console.error(error);
+
+    res.status(500).json({
+      success: false,
+      message: "Failed to get location",
+    });
+  }
+}
+
 
 }
 

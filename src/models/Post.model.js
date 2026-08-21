@@ -31,6 +31,11 @@ const postSchema = new mongoose.Schema({
     ],
 
     location:{
+        name: {
+            type: String,
+            required: true,
+        },
+
         countryCode:{
             type:String,
             required:true

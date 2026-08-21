@@ -184,6 +184,42 @@ class LocationService {
 
     }
 
+ getLocationByCodes(countryCode, stateCode = null) {
+  const country = locations.find(
+    (item) => item.countryCode === countryCode
+  );
+
+  if (!country) {
+    return null;
+  }
+
+  // Country selected
+  if (!stateCode) {
+    return {
+      type: "country",
+      countryCode: country.countryCode,
+      name: country.countryName,
+    };
+  }
+
+  // State selected
+  const state = country.states.find(
+    (item) => item.stateCode === stateCode
+  );
+
+  if (!state) {
+    return null;
+  }
+
+  return {
+    type: "state",
+    stateCode: state.stateCode,
+    name: state.stateName,
+    countryCode: country.countryCode,
+    countryName: country.countryName,
+  };
+}
+
 
 }
 

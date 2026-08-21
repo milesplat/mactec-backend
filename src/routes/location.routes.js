@@ -36,13 +36,23 @@ router.get(
 
 
 
+// Get exact location by country and state codes
+// Example:
+// GET /api/locations/by-codes?countryCode=US&stateCode=NY
+
+router.get(
+    "/by-codes",
+    locationController.getLocationByCodes
+);
+
+
 // Get exact location by code
 // Example:
 // GET /api/locations/US-NY
+
 router.get(
     "/:code",
     locationController.getLocationByCode
 );
-
 
 export default router;

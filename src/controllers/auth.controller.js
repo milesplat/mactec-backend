@@ -560,6 +560,7 @@ export const completeProfile = async (req, res) => {
     user.gender = gender;
     user.dateOfBirth = dateOfBirth;
     user.location = {
+      name: location.name,
       countryCode: location.countryCode,
       stateCode: location.stateCode || null,
       };
