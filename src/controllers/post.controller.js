@@ -1,6 +1,7 @@
 import Post from "../models/Post.model.js";
 import User from "../models/User.model.js";
 import { createNotification } from "../utils/notification.helper.js";
+import Comment from "../models/Comment.model.js";
 import fs from "fs/promises";
 import cloudinary from "../config/cloudinary.js";
 
@@ -37,7 +38,7 @@ import cloudinary from "../config/cloudinary.js";
 //           return res.status(400).json({
 //           message: "Post cannot be empty"
 //         });
-//     }  
+//     }
 
 //     //create post
 //     const newPost = await Post.create({
@@ -98,23 +99,15 @@ export const createPost = async (req, res) => {
 
     // New direct Cloudinary upload
     if (mediaData) {
-      media =
-        typeof mediaData === "string"
-          ? JSON.parse(mediaData)
-          : mediaData;
+      media = typeof mediaData === "string" ? JSON.parse(mediaData) : mediaData;
     }
 
     // Fallback for old multipart uploads
-    if (
-      (!media || media.length === 0) &&
-      req.files?.length
-    ) {
+    if ((!media || media.length === 0) && req.files?.length) {
       media = req.files.map((file) => ({
         url: file.path,
         publicId: file.filename,
-        type: file.mimetype.startsWith("video/")
-          ? "video"
-          : "image",
+        type: file.mimetype.startsWith("video/") ? "video" : "image",
       }));
     }
 
@@ -150,15 +143,13 @@ export const createPost = async (req, res) => {
     const newPost = await Post.create({
       user: userId,
 
-      text:
-        text?.trim() || undefined,
+      text: text?.trim() || undefined,
 
       media,
 
       location,
 
-      postType:
-        postType || "general",
+      postType: postType || "general",
     });
 
     /*
@@ -170,25 +161,16 @@ export const createPost = async (req, res) => {
      * immediately appear correctly in the feed.
      */
 
-    const populatedPost =
-      await Post.findById(newPost._id)
-        .populate(
-          "user",
-          "name username profilePicture bio"
-        )
-        .lean();
+    const populatedPost = await Post.findById(newPost._id)
+      .populate("user", "name username profilePicture bio")
+      .lean();
 
     return res.status(201).json({
       message: "Post created successfully",
       post: populatedPost,
     });
-
   } catch (error) {
-
-    console.error(
-      "CREATE POST ERROR:",
-      error
-    );
+    console.error("CREATE POST ERROR:", error);
 
     return res.status(500).json({
       message: "Failed to create Post",
@@ -206,7 +188,7 @@ export const getMediaUploadSignature = async (req, res) => {
         timestamp,
         folder,
       },
-      process.env.CLOUDINARY_API_SECRET
+      process.env.CLOUDINARY_API_SECRET,
     );
 
     res.json({
@@ -227,68 +209,189 @@ export const getMediaUploadSignature = async (req, res) => {
 
 export const getPosts = async (req, res) => {
   try {
-    //get query values from URL
-    const { location, postType, page = 1, limit = 10 } = req.query;
+    const {
+      countryCode,
+      stateCode,
+      postType,
+      page = 1,
+      limit = 10,
+    } = req.query;
 
-    //create filter object
     const filter = {};
 
-    //filter by location if provided
-    if(location) {
-      filter.location = location;
+    /*
+     * -----------------------------------------
+     * DETERMINE ACTIVE FEED LOCATION
+     * -----------------------------------------
+     */
+
+    const activeCountryCode = countryCode || req.user?.location?.countryCode;
+
+    const activeStateCode = stateCode || req.user?.location?.stateCode;
+
+    /*
+     * A feed location is required.
+     */
+    if (!activeCountryCode) {
+      return res.status(400).json({
+        message: "Feed location is required",
+      });
     }
 
-    //priority 2 logged-in user's default location
-    else if(req.user?.location) {
-      filter.location = req.user.location;
+    /*
+     * -----------------------------------------
+     * LOCATION FILTER
+     * -----------------------------------------
+     */
+
+    filter["location.countryCode"] = activeCountryCode;
+
+    /*
+     * If a state is selected, only show posts
+     * from that state.
+     *
+     * If no state is selected, show posts from
+     * the selected country.
+     */
+    if (activeStateCode) {
+      filter["location.stateCode"] = activeStateCode;
     }
 
-    //filter by post type if provided
+    /*
+     * -----------------------------------------
+     * POST TYPE
+     * -----------------------------------------
+     */
+
     if (postType) {
       filter.postType = postType;
     }
 
-    //pagination calculations
-    const skip = (page - 1) * limit;
+    /*
+     * -----------------------------------------
+     * PAGINATION
+     * -----------------------------------------
+     */
 
-    //fetch post
-    const posts = await Post.find(filter)
-     .sort({
+    const pageNumber = Number(page);
+    const limitNumber = Number(limit);
 
-          isSponsored: -1,
+    const skip = (pageNumber - 1) * limitNumber;
 
-          sponsoredLevel: -1,
+    /*
+     * -----------------------------------------
+     * RANDOM FEED
+     * -----------------------------------------
+     *
+     * $sample randomly selects posts from the
+     * active location.
+     *
+     * This prevents the feed from always showing
+     * the newest posts in exactly the same order.
+     */
 
-          priorityScore: -1,
+    const posts = await Post.aggregate([
+      {
+        $match: filter,
+      },
 
-          createdAt: -1,
+      {
+        $sample: {
+          size: limitNumber,
+        },
+      },
 
-     })
-    .skip(skip)
-    .limit(Number(limit))
-    .populate("user", "name email role location");
+      {
+        $skip: skip,
+      },
 
-    //total posts count
+      {
+        $limit: limitNumber,
+      },
+
+      /*
+       * Restore the User document.
+       */
+      {
+        $lookup: {
+          from: "users",
+          localField: "user",
+          foreignField: "_id",
+          as: "user",
+        },
+      },
+
+      {
+        $unwind: "$user",
+      },
+
+      /*
+       * Only return the user fields we need.
+       */
+      {
+        $project: {
+          text: 1,
+          media: 1,
+          location: 1,
+          postType: 1,
+          likes: 1,
+          commentsCount: 1,
+          rentalDetails: 1,
+          isSponsored: 1,
+          sponsoredLevel: 1,
+          priorityScore: 1,
+          viewsCount: 1,
+          sponsoredUntil: 1,
+          createdAt: 1,
+          updatedAt: 1,
+
+          "user._id": 1,
+          "user.firstName": 1,
+          "user.otherName": 1,
+          "user.lastName": 1,
+          "user.email": 1,
+          "user.role": 1,
+          "user.location": 1,
+          "user.profilePicture": 1,
+        },
+      },
+    ]);
+
+    /*
+     * -----------------------------------------
+     * TOTAL POSTS
+     * -----------------------------------------
+     */
+
     const totalPosts = await Post.countDocuments(filter);
 
     res.status(200).json({
-      message: "Post fetched successfull",
+      message: "Posts fetched successfully",
 
-      currentPage: Number(page),
+      currentPage: pageNumber,
 
-      totalPages: Math.ceil(totalPosts / limit),
+      totalPages: Math.ceil(totalPosts / limitNumber),
+
+      totalPosts,
+
+      location: {
+        countryCode: activeCountryCode,
+        stateCode: activeStateCode || null,
+      },
 
       posts,
-    })
+    });
   } catch (error) {
-     console.error(error);
-     res.status(500).json({ message: "Failed get post" });
+    console.error("GET POSTS ERROR:", error);
+
+    res.status(500).json({
+      message: "Failed to get posts",
+    });
   }
 };
 
 export const toggleLike = async (req, res) => {
   try {
-
     // Post ID from URL
     const { postId } = req.params;
 
@@ -308,26 +411,18 @@ export const toggleLike = async (req, res) => {
     // Check if user already liked post
     const likesArray = post.likes || [];
 
-    const alreadyLiked = post.likes.some(
-      (id) => id.toString() === userId
-    );
+    const alreadyLiked = post.likes.some((id) => id.toString() === userId);
 
     // Unlike
     if (alreadyLiked) {
-
-      post.likes = post.likes.filter(
-        (id) => id.toString() !== userId
-      );
-
+      post.likes = post.likes.filter((id) => id.toString() !== userId);
     }
 
     // Like
     else {
-
       post.likes.push(userId);
 
       await createNotification({
-        
         recipient: post.user,
 
         sender: userId,
@@ -336,44 +431,38 @@ export const toggleLike = async (req, res) => {
 
         post: post._id,
       });
-
     }
 
     // Save updated post
     await post.save();
 
     res.status(200).json({
-      message: alreadyLiked
-        ? "Post unliked"
-        : "Post liked",
+      message: alreadyLiked ? "Post unliked" : "Post liked",
 
       likesCount: post.likes.length,
 
       likes: post.likes,
     });
-
   } catch (error) {
-
     console.error(error);
 
     res.status(500).json({
       message: "Failed to toggle like",
     });
-
   }
 };
 
 export const getUserPosts = async (req, res) => {
   try {
     const { userId } = req.params;
-    const userPosts = await Post.find({user: userId})
-    .sort({ createdAt: -1 })
-    .populate("user", "name profilePicture role");
+    const userPosts = await Post.find({ user: userId })
+      .sort({ createdAt: -1 })
+      .populate("user", "firstName otherName lastName profilePicture role");
 
     res.status(200).json({
       message: "Post fetched successfully",
       posts: userPosts,
-    })
+    });
   } catch (error) {
     console.error(error);
 
@@ -392,34 +481,28 @@ export const toggleSavePost = async (req, res) => {
     const user = await User.findById(loggedInUserId);
 
     //check is user exists
-    if(!user) {
+    if (!user) {
       return res.status(404).json({
-        message: "User not found"
+        message: "User not found",
       });
     }
 
-     // Check if already saved
-    const alreadySaved =
-    user.savedPosts.includes(postId);
+    // Check if already saved
+    const alreadySaved = user.savedPosts.includes(postId);
 
     // Unsave post
     if (alreadySaved) {
-
-      user.savedPosts =
-        user.savedPosts.filter(
-          (id) => id.toString() !== postId
-        );
-
+      user.savedPosts = user.savedPosts.filter(
+        (id) => id.toString() !== postId,
+      );
     }
 
     // Save post
     else {
-
       user.savedPosts.push(postId);
-
     }
 
-     // Save updated user
+    // Save updated user
     await user.save();
 
     res.status(200).json({
@@ -427,8 +510,7 @@ export const toggleSavePost = async (req, res) => {
         ? "Post removed from saved"
         : "Post saved successfully",
 
-      savedPostsCount:
-        user.savedPosts.length,
+      savedPostsCount: user.savedPosts.length,
 
       savedPosts: user.savedPosts,
     });
@@ -443,24 +525,22 @@ export const toggleSavePost = async (req, res) => {
 
 export const getSavedPosts = async (req, res) => {
   try {
-
     const userId = req.user.id;
 
-    const user = await User.findById(userId)
-      .populate({
-        path: "savedPosts",
-        options: {
-          sort: { createdAt: -1 }
-        },
-        populate: {
-          path: "user",
-          select: "name profilePicture role location"
-        }
-      });
+    const user = await User.findById(userId).populate({
+      path: "savedPosts",
+      options: {
+        sort: { createdAt: -1 },
+      },
+      populate: {
+        path: "user",
+        select: "firstName otherName lastName profilePicture role location",
+      },
+    });
 
     if (!user) {
       return res.status(404).json({
-        message: "User not found"
+        message: "User not found",
       });
     }
 
@@ -468,128 +548,84 @@ export const getSavedPosts = async (req, res) => {
       message: "Saved posts fetched successfully",
       posts: user.savedPosts,
     });
-
   } catch (error) {
-
     console.error(error);
 
     res.status(500).json({
       message: "Failed to fetch saved posts",
     });
-
   }
 };
 
 export const searchPosts = async (req, res) => {
-
   try {
-
-    const { query, location, page = 1, limit = 10, rentalDetails, } = req.query;
+    const {
+      query = "",
+      countryCode,
+      stateCode,
+      page = 1,
+      limit = 10,
+      rentalCategory,
+    } = req.query;
 
     const searchFilter = {
-
       text: {
-
         $regex: query,
-
         $options: "i",
-
       },
-
     };
 
+    // Rental category filter
     if (rentalCategory) {
-
-      searchFilter[
-        "rentalDetails.rentalCategory"
-      ] = rentalCategory;
-
+      searchFilter["rentalDetails.rentalCategory"] = rentalCategory;
     }
 
-    // Optional location filter
-    if (location) {
+    // Location filter
+    if (countryCode) {
+      searchFilter["location.countryCode"] = countryCode;
+    }
 
-      searchFilter.location = {
-
-        $regex: location,
-
-        $options: "i",
-
-      };
-
+    if (stateCode) {
+      searchFilter["location.stateCode"] = stateCode;
     }
 
     const posts = await Post.find(searchFilter)
-
       .sort({
-
         isSponsored: -1,
-
         sponsoredLevel: -1,
-
         priorityScore: -1,
-
         createdAt: -1,
-
       })
-
       .skip((page - 1) * limit)
-
       .limit(Number(limit))
+      .populate("user", "firstName otherName lastName profilePicture location");
 
-      .populate(
-        "user",
-        "name profilePicture location"
-      );
-
-    const totalPosts =
-      await Post.countDocuments(
-        searchFilter
-      );
+    const totalPosts = await Post.countDocuments(searchFilter);
 
     res.status(200).json({
-
-      message:
-        "Posts fetched successfully",
-
-      currentPage:
-        Number(page),
-
-      totalPages:
-        Math.ceil(
-          totalPosts / limit
-        ),
-
+      message: "Posts fetched successfully",
+      currentPage: Number(page),
+      totalPages: Math.ceil(totalPosts / limit),
       totalPosts,
-
       posts,
-
     });
-
   } catch (error) {
-
     console.error(error);
 
     res.status(500).json({
-
-      message:
-        "Failed to search posts",
-
+      message: "Failed to search posts",
     });
-
   }
-
 };
 
 export const getSinglePost = async (req, res) => {
   try {
     const { postId } = req.params;
 
-    const post = await Post.findById(postId)
-      .populate(
-        "user",
-        "name role location profilePicture"
-      );
+    const post = await Post.findById(postId).populate(
+      "user",
+      "firstName otherName lastName role location profilePicture",
+    );
 
     if (!post) {
       return res.status(404).json({
@@ -601,7 +637,6 @@ export const getSinglePost = async (req, res) => {
       message: "Post fetched successfully",
       post,
     });
-
   } catch (error) {
     console.error(error);
 
@@ -636,8 +671,7 @@ export const editPost = async (req, res) => {
         : [removedMedia];
 
       post.media = post.media.filter(
-        (media) =>
-          !mediaToRemove.includes(media.publicId)
+        (media) => !mediaToRemove.includes(media.publicId),
       );
     }
 
@@ -645,43 +679,35 @@ export const editPost = async (req, res) => {
     post.text = text || post.text;
     post.location = location || post.location;
     post.postType = postType || post.postType;
-console.log("MEDIA BEFORE EDIT:", post.media);
+    console.log("MEDIA BEFORE EDIT:", post.media);
     let uploadedMedia = [];
 
-if (newMedia) {
+    if (newMedia) {
+      uploadedMedia =
+        typeof newMedia === "string" ? JSON.parse(newMedia) : newMedia;
+    }
 
-  uploadedMedia =
-    typeof newMedia === "string"
-      ? JSON.parse(newMedia)
-      : newMedia;
-
-}
-
-
-console.log("UPLOADED MEDIA:", uploadedMedia);
-     post.media = [
-  ...post.media.filter(
-    (media) =>
-      media.url &&
-      !media.url.startsWith("blob:")
-  ),
-  ...uploadedMedia,
-];
+    console.log("UPLOADED MEDIA:", uploadedMedia);
+    post.media = [
+      ...post.media.filter(
+        (media) => media.url && !media.url.startsWith("blob:"),
+      ),
+      ...uploadedMedia,
+    ];
 
     console.log("FINAL POST MEDIA:", post.media);
 
     await post.save();
     const updatedPost = await Post.findById(post._id);
 
-console.log(updatedPost.media);
+    console.log(updatedPost.media);
 
-console.log("Post saved successfully");
+    console.log("Post saved successfully");
 
     res.status(200).json({
       message: "Post updated successfully",
       post,
     });
-
   } catch (error) {
     console.error("EDIT POST ERROR:", error);
 
@@ -692,9 +718,7 @@ console.log("Post saved successfully");
 };
 
 export const deletePost = async (req, res) => {
-
   try {
-
     const { postId } = req.params;
 
     const post = await Post.findById(postId);
@@ -714,14 +738,11 @@ export const deletePost = async (req, res) => {
     res.status(200).json({
       message: "Post deleted successfully",
     });
-
   } catch (error) {
-
     console.error(error);
 
     res.status(500).json({
       message: "Failed to delete post",
     });
-
   }
 };
