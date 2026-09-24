@@ -1,40 +1,36 @@
 import Notification from "../models/Notification.model.js";
 
+export const createNotification = async ({
+  recipient,
 
-export const  createNotification = async ({
-    recipient,
+  sender,
 
-    sender,
+  type,
 
-    type,
+  post = null,
 
-    post = null,
-
-    comment = null,
+  comment = null,
 }) => {
-    try {
-        // prevent self notifications
-        if(
-            recipient.toString() === sender.toString()
-        ){
-            return;
-        }
-
-        const notification = await Notification.create({
-
-            recipient,
-
-            sender,
-
-            type,
-
-            post,
-
-            comment,
-        });
-
-        return notification;
-    } catch (error) {
-        console.error( "Notification Error:", error )
+  try {
+    // prevent self notifications
+    if (recipient.toString() === sender.toString()) {
+      return;
     }
-}
+
+    const notification = await Notification.create({
+      recipient,
+
+      sender,
+
+      type,
+
+      post,
+
+      comment,
+    });
+
+    return notification;
+  } catch (error) {
+    console.error("Notification Error:", error);
+  }
+};

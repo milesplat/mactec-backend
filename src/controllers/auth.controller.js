@@ -3,6 +3,7 @@ import jwt from "jsonwebtoken";
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
 import { sendEmail } from "../utils/sendEmail.js";
+import { createNotification } from "../utils/notification.helper.js";
 
 export const registerUser = async (req, res) => {
   try {
@@ -232,6 +233,12 @@ export const toggleFollow = async (req, res) => {
       currentUser.following.push(userId);
 
       targetUser.followers.push(currentLoggedInUser);
+
+      await createNotification({
+        recipient: userId,
+        sender: currentLoggedInUser,
+        type: "follow",
+      });
     }
 
     // Save both users

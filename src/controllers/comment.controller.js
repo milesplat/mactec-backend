@@ -1,42 +1,74 @@
 import Comment from "../models/Comment.model.js";
 import Post from "../models/Post.model.js";
+import { createNotification } from "../utils/notification.helper.js";
 
 export const createComment = async (req, res) => {
-   try {
-     const { text, media, parentComment } = req.body;
-     const { postId } = req.params;
-     const userId = req.user.id;
+  try {
+    const { text, media, parentComment } = req.body;
+    const { postId } = req.params;
+    const userId = req.user.id;
 
-     console.log("PARENT COMMENT:", parentComment);
-     const newComment = await Comment.create({
-        user: userId,
-        post: postId,
-        text,
-        media,
-        parentComment,
-     });
-     console.log("NEW COMMENT:", newComment);
+    const newComment = await Comment.create({
+      user: userId,
+      post: postId,
+      text,
+      media,
+      parentComment,
+    });
 
-     await newComment.populate(
-        "user",
-        "name profilePicture location"
-     );
+    const post = await Post.findById(postId);
 
-     await Post.findByIdAndUpdate(
-        postId,
-        {
-            $inc: { commentsCount: 1 },
-        }
-     );
+    if (!post) {
+      return res.status(404).json({
+        message: "Post not found",
+      });
+    }
 
-     res.status(200).json({
-        message: "Comment Created Successfully",
-        comment: newComment,
-     })
-   } catch (error) {
-      console.error(error);
-      res.status(500).json({ message: "Failed to create comment" });
-     }
+    if (parentComment) {
+      const parent = await Comment.findById(parentComment);
+
+      if (parent) {
+        await createNotification({
+          recipient: parent.user,
+          sender: userId,
+          type: "reply",
+          post: post._id,
+          comment: newComment._id,
+        });
+      }
+    } else {
+      await createNotification({
+        recipient: post.user,
+        sender: userId,
+        type: "comment",
+        post: post._id,
+        comment: newComment._id,
+      });
+    }
+
+    await newComment.populate(
+      "user",
+      "name profilePicture location"
+    );
+
+    await Post.findByIdAndUpdate(
+      postId,
+      {
+        $inc: { commentsCount: 1 },
+      }
+    );
+
+    res.status(200).json({
+      message: "Comment Created Successfully",
+      comment: newComment,
+    });
+  } catch (error) {
+    console.error(error);
+
+    res.status(500).json({
+      message: "Failed to create comment",
+    });
+  }
 };
 
 export const getComments = async (req, res) => {
