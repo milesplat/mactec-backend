@@ -37,38 +37,41 @@ const startServer = async () => {
 
   io.on("connection", (socket) => {
     socket.on("typing", (data) => {
+      console.log("[TYPING TEST] Received typing:", data);
 
-    const receiverSocketId =
-      onlineUsers.get(data.receiverId);
+    const receiverSocketId = onlineUsers.get(data.receiverId);
 
-    if (receiverSocketId) {
+console.log(
+  '[TYPING TEST] Receiver socket ID:',
+  receiverSocketId
+);
 
-      io.to(receiverSocketId).emit(
-        "userTyping",
-        {
-          senderId: data.senderId,
-        }
-      );
+if (receiverSocketId) {
+  console.log('[TYPING TEST] Sending userTyping to receiver');
 
-    }
+  io.to(receiverSocketId).emit('userTyping', {
+    senderId: data.senderId,
+  });
+}
 
    });
 
    socket.on("stopTyping", (data) => {
+console.log("[TYPING TEST] Received stopTyping:", data);
+    const receiverSocketId = onlineUsers.get(data.receiverId);
 
-    const receiverSocketId =
-      onlineUsers.get(data.receiverId);
+console.log(
+  '[TYPING TEST] Receiver socket ID:',
+  receiverSocketId
+);
 
-    if (receiverSocketId) {
+if (receiverSocketId) {
+  console.log('[TYPING TEST] Sending userStoppedTyping to receiver');
 
-      io.to(receiverSocketId).emit(
-        "userStoppedTyping",
-        {
-          senderId: data.senderId,
-        }
-      );
-
-    }
+  io.to(receiverSocketId).emit('userStoppedTyping', {
+    senderId: data.senderId,
+  });
+}
 
    });
 

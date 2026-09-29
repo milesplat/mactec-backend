@@ -2,26 +2,29 @@ import Conversation from "../models/Conversation.model.js";
 import Message from "../models/Message.model.js";
 
 export const sendMessage = async (req, res) => {
+  console.log(
+    "[MESSAGE API TEST] sendMessage started:",
+    new Date().toISOString(),
+  );
+
   try {
-
     const sender = req.user.id;
-
     const { receiverId } = req.params;
-
     const { text, media } = req.body;
 
     // Prevent empty messages
-    if (
-      !text &&
-      (!media || media.length === 0)
-    ) {
+    if (!text && (!media || media.length === 0)) {
       return res.status(400).json({
-        message:
-          "Message must contain text or media",
+        message: "Message must contain text or media",
       });
     }
 
-     // 1. Find or create conversation
+    console.log(
+      "[MESSAGE API TEST] Before conversation lookup:",
+      new Date().toISOString(),
+    );
+
+    // Find or create conversation
     let conversation = await Conversation.findOne({
       participants: { $all: [sender, receiverId] },
     });
@@ -32,6 +35,11 @@ export const sendMessage = async (req, res) => {
       });
     }
 
+    console.log(
+      "[MESSAGE API TEST] Before message create:",
+      new Date().toISOString(),
+    );
+
     const newMessage = await Message.create({
       sender,
       receiver: receiverId,
@@ -40,109 +48,55 @@ export const sendMessage = async (req, res) => {
       conversation: conversation._id,
     });
 
-     // 3. Update conversation last message
-    conversation.lastMessage = message._id;
-    conversation.updatedAt = Date.now();
-    await conversation.save();
-
-
-    await newMessage.populate(
-      "sender",
-      "name profilePicture"
+    console.log(
+      "[MESSAGE API TEST] After message create:",
+      new Date().toISOString(),
     );
 
-    res.status(201).json({
+    /*
+     * Update the conversation's last message.
+     * This does not require loading and saving the
+     * entire conversation document.
+     */
+    await Conversation.updateOne(
+      { _id: conversation._id },
+      {
+        $set: {
+          lastMessage: newMessage._id,
+          updatedAt: newMessage.createdAt,
+        },
+      },
+    );
+
+    console.log(
+      "[MESSAGE API TEST] Conversation updated:",
+      new Date().toISOString(),
+    );
+
+    /*
+     * No populate here.
+     *
+     * The frontend already knows the sender information,
+     * and Socket.IO sends the senderId separately.
+     */
+    console.log(
+      "[MESSAGE API TEST] Sending response:",
+      new Date().toISOString(),
+    );
+
+    return res.status(201).json({
       message: "Message sent successfully",
       newMessage,
     });
-
   } catch (error) {
+    console.error("SEND MESSAGE ERROR:", error);
 
-    console.error(error);
-
-    res.status(500).json({
+    return res.status(500).json({
       message: "Failed to send message",
+      error: error.message,
     });
-
   }
 };
-
-// export const getChatHistory = async (req, res) => {
-//   try {
-//     const loggedInUserId = req.user.id;
-
-//     const { receiverId } = req.params;
-
-//     const messages = await Message.find({
-//         $or:[
-//             {
-//                 sender: loggedInUserId,
-//                 receiver: receiverId,
-//             },
-//             {
-//                 sender: receiverId,
-//                 receiver: loggedInUserId,
-//             },
-//         ],
-//     })
-//     .sort({ createdAt: 1 })
-//     .populate("sender", "name profilePicture");
-
-//     res.status(200).json({
-//         message: "Chat history fetched successfully",
-
-//         messages,
-//     });
-//   } catch (error) {
-//     console.error(error);
-
-//     res.status(500).json({
-//       message: "Failed to fetch chat history",
-//     });
-
-//   }
-// };
-
-// export const getConversations = async (req, res) => {
-//     try {
-//         const loggedInUserId = req.user.id;
-
-//         const allMessages = await Message.find({
-//            $or: [
-
-//             {
-//               sender: loggedInUserId,
-//             },
-
-//             {
-//               receiver: loggedInUserId,
-//             },
-
-//            ],
-
-//         })
-//         .sort({ createdAt: -1 })
-//         .populate(
-//           "sender",
-//           "name profilePicture"
-//         )
-//         .populate(
-//           "receiver",
-//           "name profilePicture"
-//         );
-
-//         res.status(200).json({
-//             message: "Conversations fetched successfully",
-//             allMessages
-//         })
-//     } catch (error) {
-//       console.error(error);
-
-//       res.status(500).json({
-//         message: "Failed to fetch conversations",
-//       });
-//     }
-// };
 
 export const getChatHistory = async (req, res) => {
   try {
@@ -152,13 +106,12 @@ export const getChatHistory = async (req, res) => {
       conversation: conversationId,
     })
       .sort({ createdAt: 1 })
-      .populate("sender", "name profilePicture");
+      .populate("sender",  "firstName otherName lastName profilePicture");
 
     res.status(200).json({
       message: "Chat history fetched successfully",
       messages,
     });
-
   } catch (error) {
     console.error(error);
     res.status(500).json({
@@ -174,17 +127,39 @@ export const getConversations = async (req, res) => {
     const conversations = await Conversation.find({
       participants: userId,
     })
-      .populate("participants", "name profilePicture")
+      .populate("participants", "firstName otherName lastName profilePicture")
       .populate("lastMessage")
       .sort({ updatedAt: -1 });
 
+    const conversationsWithUnreadCount = await Promise.all(
+      conversations.map(async (conversation) => {
+        const otherUser = conversation.participants.find(
+          (participant) => String(participant._id) !== String(userId),
+        );
+
+        const unreadCount = otherUser
+          ? await Message.countDocuments({
+              conversation: conversation._id,
+              sender: otherUser._id,
+              receiver: userId,
+              isSeen: false,
+            })
+          : 0;
+
+        return {
+          ...conversation.toObject(),
+          unreadCount,
+        };
+      }),
+    );
+
     res.status(200).json({
       message: "Conversations fetched successfully",
-      conversations,
+      conversations: conversationsWithUnreadCount,
     });
-
   } catch (error) {
-    console.error(error);
+    console.error("Get conversations error:", error);
+
     res.status(500).json({
       message: "Failed to fetch conversations",
     });
@@ -207,16 +182,35 @@ export const markMessagesAsSeen = async (req, res) => {
 
       {
         isSeen: true,
-      }
+      },
     );
 
     res.status(200).json({
-        message: "Messages marked as seen",
-        updatedMessages,
-    })
+      message: "Messages marked as seen",
+      updatedMessages,
+    });
   } catch (error) {
     res.status(500).json({
-        message: "Failed to update messages"
-    })
+      message: "Failed to update messages",
+    });
   }
-}
+};
+
+export const getUnreadMessageCount = async (req, res) => {
+  try {
+    const loggedInUserId = req.user.id;
+
+    const unreadCount = await Message.countDocuments({
+      receiver: loggedInUserId,
+      isSeen: false,
+    });
+
+    res.status(200).json({ unreadCount });
+  } catch (error) {
+    console.error("Unread message count error:", error);
+
+    res.status(500).json({
+      message: "Failed to fetch unread message count",
+    });
+  }
+};
