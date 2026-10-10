@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import Conversation from "../models/Conversation.model.js";
 import Message from "../models/Message.model.js";
 
@@ -102,18 +103,69 @@ export const getChatHistory = async (req, res) => {
   try {
     const { conversationId } = req.params;
 
-    const messages = await Message.find({
+    const limit = Math.min(Number(req.query.limit) || 30, 50);
+    const beforeCreatedAt = req.query.beforeCreatedAt;
+    const beforeId = req.query.beforeId;
+
+    const filter = {
       conversation: conversationId,
-    })
-      .sort({ createdAt: 1 })
-      .populate("sender",  "firstName otherName lastName profilePicture");
+    };
+
+    // When loading older messages, only fetch messages
+    // older than the oldest currently loaded message.
+    if (beforeCreatedAt && beforeId) {
+      filter.$or = [
+        {
+          createdAt: {
+            $lt: new Date(beforeCreatedAt),
+          },
+        },
+        {
+          createdAt: new Date(beforeCreatedAt),
+          _id: {
+            $lt: beforeId,
+          },
+        },
+      ];
+    }
+
+    const messages = await Message.find(filter)
+      .sort({
+        createdAt: -1,
+        _id: -1,
+      })
+      .limit(limit + 1)
+      .populate(
+        "sender",
+        "firstName otherName lastName profilePicture",
+      );
+
+    const hasMore = messages.length > limit;
+
+    if (hasMore) {
+      messages.pop();
+    }
+
+    // Database returned newest → oldest.
+    // The frontend wants chronological order.
+    messages.reverse();
+
+    const oldestMessage = messages[0];
 
     res.status(200).json({
       message: "Chat history fetched successfully",
       messages,
+      hasMore,
+      nextCursor: oldestMessage
+        ? {
+            createdAt: oldestMessage.createdAt,
+            id: oldestMessage._id,
+          }
+        : null,
     });
   } catch (error) {
-    console.error(error);
+    console.error("Get chat history error:", error);
+
     res.status(500).json({
       message: "Failed to fetch chat history",
     });
@@ -121,36 +173,98 @@ export const getChatHistory = async (req, res) => {
 };
 
 export const getConversations = async (req, res) => {
+  const totalStart = Date.now();
+
   try {
     const userId = req.user.id;
+
+    console.log("\n[MESSAGE DEBUG] getConversations started");
+
+    // 1. Conversation query
+    const conversationsStart = Date.now();
 
     const conversations = await Conversation.find({
       participants: userId,
     })
-      .populate("participants", "firstName otherName lastName profilePicture")
+      .populate(
+        "participants",
+        "firstName otherName lastName profilePicture",
+      )
       .populate("lastMessage")
       .sort({ updatedAt: -1 });
 
-    const conversationsWithUnreadCount = await Promise.all(
-      conversations.map(async (conversation) => {
-        const otherUser = conversation.participants.find(
-          (participant) => String(participant._id) !== String(userId),
-        );
+    console.log(
+      `[MESSAGE DEBUG] Conversation query: ${
+        Date.now() - conversationsStart
+      }ms`,
+    );
 
-        const unreadCount = otherUser
-          ? await Message.countDocuments({
-              conversation: conversation._id,
-              sender: otherUser._id,
-              receiver: userId,
-              isSeen: false,
-            })
-          : 0;
+    if (conversations.length === 0) {
+      console.log(
+        `[MESSAGE DEBUG] TOTAL: ${Date.now() - totalStart}ms`,
+      );
 
-        return {
-          ...conversation.toObject(),
-          unreadCount,
-        };
+      return res.status(200).json({
+        message: "Conversations fetched successfully",
+        conversations: [],
+      });
+    }
+
+    const conversationIds = conversations.map(
+      (conversation) => conversation._id,
+    );
+
+    // 2. Unread message aggregation
+    const unreadStart = Date.now();
+
+    const unreadMessages = await Message.aggregate([
+      {
+        $match: {
+          conversation: { $in: conversationIds },
+          receiver: new mongoose.Types.ObjectId(userId),
+          isSeen: false,
+        },
+      },
+      {
+        $group: {
+          _id: "$conversation",
+          unreadCount: { $sum: 1 },
+        },
+      },
+    ]);
+
+    console.log(
+      `[MESSAGE DEBUG] Unread aggregation: ${
+        Date.now() - unreadStart
+      }ms`,
+    );
+
+    // 3. Build unread map
+    const mapStart = Date.now();
+
+    const unreadCountMap = new Map(
+      unreadMessages.map((item) => [
+        String(item._id),
+        item.unreadCount,
+      ]),
+    );
+
+    const conversationsWithUnreadCount = conversations.map(
+      (conversation) => ({
+        ...conversation.toObject(),
+        unreadCount:
+          unreadCountMap.get(String(conversation._id)) || 0,
       }),
+    );
+
+    console.log(
+      `[MESSAGE DEBUG] Response preparation: ${
+        Date.now() - mapStart
+      }ms`,
+    );
+
+    console.log(
+      `[MESSAGE DEBUG] TOTAL: ${Date.now() - totalStart}ms`,
     );
 
     res.status(200).json({
@@ -159,6 +273,12 @@ export const getConversations = async (req, res) => {
     });
   } catch (error) {
     console.error("Get conversations error:", error);
+
+    console.log(
+      `[MESSAGE DEBUG] FAILED after: ${
+        Date.now() - totalStart
+      }ms`,
+    );
 
     res.status(500).json({
       message: "Failed to fetch conversations",

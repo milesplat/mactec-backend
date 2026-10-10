@@ -74,7 +74,6 @@ export const loginUser = async (req, res) => {
     }
 
     const isMatch = await bcrypt.compare(password, user.password);
-
     if (!isMatch) {
       return res.status(400).json({
         message: "Invalid credentials",
@@ -95,13 +94,14 @@ export const loginUser = async (req, res) => {
     res.status(200).json({
       token,
       user: {
-        id: user._id,
+        _id: user._id,
         firstName: user.firstName,
         otherName: user.otherName,
         lastName: user.lastName,
         email: user.email,
         role: user.role,
         isProfileComplete: user.isProfileComplete,
+        profilePicture: user.profilePicture,
       },
     });
   } catch (error) {

@@ -32,7 +32,25 @@ const messageSchema = new mongoose.Schema({
     
 }, {timestamps: true});
 
-messageSchema.index({ receiver: 1, isSeen: 1 });
+// Conversation history
+messageSchema.index({
+  conversation: 1,
+  createdAt: -1,
+  _id: -1,
+});
+
+// Unread messages per conversation
+messageSchema.index({
+  conversation: 1,
+  receiver: 1,
+  isSeen: 1,
+});
+
+// Overall unread message count
+messageSchema.index({
+  receiver: 1,
+  isSeen: 1,
+});
 
 const Message = mongoose.model("Message", messageSchema);
 

@@ -13,14 +13,15 @@ const conversationSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: "Message",
     },
-
-    updatedAt: {
-      type: Date,
-      default: Date.now,
-    },
   },
   { timestamps: true },
 );
+
+// Find a user's conversations and return newest conversations first.
+conversationSchema.index({
+  participants: 1,
+  updatedAt: -1,
+});
 
 const Conversation = mongoose.model("Conversation", conversationSchema);
 
