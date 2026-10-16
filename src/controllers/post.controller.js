@@ -5,6 +5,7 @@ import Comment from "../models/Comment.model.js";
 import fs from "fs/promises";
 import cloudinary from "../config/cloudinary.js";
 
+
 // export const createPost = async (req, res) => {
 //   try {
 //     const { text, location:locationData, postType } = req.body;

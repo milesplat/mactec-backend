@@ -1,14 +1,36 @@
+
 import express from "express";
+
+import {
+  createReport,
+  getReports,
+  deleteReportedPost,
+} from "../controllers/report.controller.js";
+
 import { protectRoute } from "../middleware/auth.middleware.js";
-import { createReport, getReports, reviewReport } from "../controllers/report.controller.js";
 import { authorizeRoles } from "../middleware/role.middleware.js";
+import { authorizeAdmin } from "../middleware/authorizeAdmin.js";
 
 const router = express.Router();
 
+// Normal users can submit reports.
 router.post("/", protectRoute, createReport);
 
-router.get("/", protectRoute, authorizeRoles("moderator", "admin"), getReports);
+// Only your designated admin can view and delete reported posts.
+router.get(
+  "/",
+  protectRoute,
+  authorizeRoles("admin"),
+  authorizeAdmin,
+  getReports,
+);
 
-router.put("/:reportId/review", protectRoute, authorizeRoles("moderator", "admin"), reviewReport);
+router.delete(
+  "/post/:postId",
+  protectRoute,
+  authorizeRoles("admin"),
+  authorizeAdmin,
+  deleteReportedPost,
+);
 
 export default router;

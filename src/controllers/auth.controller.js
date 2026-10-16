@@ -293,6 +293,47 @@ export const getUserProfile = async (req, res) => {
   }
 };
 
+export const getSuggestedAccounts = async (req, res) => {
+  try {
+    const currentUser = await User.findById(req.user.id).select(
+      "location following",
+    );
+
+    if (!currentUser) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    const locationName = currentUser.location?.name?.trim();
+
+    if (!locationName) {
+      return res.status(200).json({ users: [] });
+    }
+
+    const users = await User.find({
+      _id: {
+        $ne: currentUser._id,
+        $nin: currentUser.following,
+      },
+      "location.name": {
+        $regex: `^${locationName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`,
+        $options: "i",
+      },
+      role: "user",
+      isBanned: false,
+    })
+      .select("firstName otherName lastName profilePicture")
+      .limit(100)
+      .lean();
+
+    return res.status(200).json({ users });
+  } catch (error) {
+    console.error("Get suggested accounts error:", error);
+    return res.status(500).json({
+      message: "Failed to get suggested accounts",
+    });
+  }
+};
+
 export const searchUsers = async (req, res) => {
   try {
     const { query = "", countryCode, stateCode } = req.query;

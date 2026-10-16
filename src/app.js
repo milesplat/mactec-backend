@@ -9,9 +9,9 @@ import commentRoutes from "./routes/comment.routes.js";
 import messageRoutes from "./routes/message.routes.js";
 import notificationRoutes from "./routes/notification.routes.js";
 import reportRoutes from "./routes/report.routes.js";
-import adminRoutes from "./routes/admin.routes.js";
 import uploadRoutes from "./routes/upload.routes.js";
 import locationRoutes from "./routes/location.routes.js";
+import adminAuthRoutes from "./routes/adminAuth.routes.js";
 
 const app = express();
 
@@ -31,9 +31,9 @@ app.use("/api/comments", commentRoutes);
 app.use("/api/messages", messageRoutes);
 app.use("/api/notifications", notificationRoutes);
 app.use("/api/reports", reportRoutes);
-app.use("/api/admin", adminRoutes);
 app.use("/api/upload", uploadRoutes);
 app.use("/api/locations", locationRoutes);
+app.use("/api/admin-auth", adminAuthRoutes);
 
 
 app.get("/", (req, res) => {

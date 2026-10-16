@@ -4,6 +4,7 @@ import { changeEmail,
          completeProfile, 
          forgotPassword, 
          getMyProfile, 
+         getSuggestedAccounts, 
          getUserProfile, 
          loginUser, 
          registerUser, 
@@ -23,6 +24,7 @@ router.put( "/complete-profile", protectRoute, completeProfile);
 router.put("/update-profile", protectRoute, updateProfile);
 router.put("/follow/:userId", protectRoute, toggleFollow);
 router.get("/profile/:userId", getUserProfile);
+router.get("/suggested-accounts", protectRoute, getSuggestedAccounts);
 router.get("/search", searchUsers);
 router.put("/change-password", protectRoute, changePassword);
 router.put("/change-email", protectRoute, changeEmail);
