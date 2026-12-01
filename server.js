@@ -17,7 +17,7 @@ const startServer = async () => {
     appModule.default;
 
   // Connect database
-  connectDB();
+  await connectDB();
 
   // Create HTTP server
   const server = http.createServer(app);
