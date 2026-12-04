@@ -25,10 +25,13 @@ const startServer = async () => {
   // Socket.io setup
   const io = new Server(server, {
 
-    cors: {
-      origin: "*",
-      methods: ["GET", "POST"],
-    },
+  cors: {
+  origin: [
+    process.env.CLIENT_URL,
+    "http://localhost:5173",
+  ].filter(Boolean),
+  methods: ["GET", "POST"],
+},
 
   });
 
